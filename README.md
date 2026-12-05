@@ -38,6 +38,8 @@ Synthetic scenarios (configs/scenarios.json)
 
 See [architecture](docs/architecture.md), [decision log](docs/decision-log.md), and [test plan](docs/test-plan.md).
 
+For a screen-recorded portfolio walkthrough, see the [60-second demo guide](docs/demo.md).
+
 ## Quick start
 
 From the **repository root**, with Python 3.11+ installed:
