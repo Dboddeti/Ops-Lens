@@ -63,6 +63,17 @@ def validate_scenario(scenario: dict) -> None:
         not isinstance(action, str) for action in scenario["allowed_actions"]
     ):
         raise ValueError("allowed_actions must be a list of strings")
+    checks = scenario.get("verification_checks", [])
+    if not isinstance(checks, list) or any(
+        not isinstance(check, dict)
+        or not isinstance(check.get("name"), str)
+        or not check["name"].strip()
+        or type(check.get("passed")) is not bool
+        for check in checks
+    ):
+        raise ValueError("verification_checks must be a list of {name, passed:boolean} objects")
+    if len({check["name"] for check in checks}) != len(checks):
+        raise ValueError("verification_checks names must be unique")
     changes = scenario.get("changes", [])
     if not isinstance(changes, list):
         raise ValueError("changes must be a list")
@@ -119,12 +130,25 @@ def run_scenario(scenario_id: str, scenario: dict, now: datetime | None = None) 
     attempted = False
     recovered = False
     final = initial
+    # Synthetic checks model post-restart dependency and business-path signals.
+    # These are fixture values, not live network probes.
+    extra_checks = [dict(check) for check in scenario.get("verification_checks", [])]
+    verification_details = []
     if permitted:
         attempted = True
         event("recovery", "Performed SIMULATED restart (no real systems changed)")
         final = 200 if scenario["simulated_recovery_succeeds"] else initial
-        recovered = final == 200
-        event("verify", f"Synthetic post-recovery health check returned HTTP {final}")
+        verification_details = [
+            {"name": "synthetic_http_health", "passed": final == 200},
+            *extra_checks,
+        ]
+        recovered = all(check["passed"] for check in verification_details)
+        failed_names = [check["name"] for check in verification_details if not check["passed"]]
+        event(
+            "verify",
+            f"Synthetic post-recovery HTTP {final}; "
+            + ("all verification checks passed" if recovered else f"failed: {', '.join(failed_names)}"),
+        )
         recovery_result = "verified" if recovered else "failed_verification"
     elif not incident_detected:
         recovery_result = "not_needed"
@@ -176,7 +200,11 @@ def run_scenario(scenario_id: str, scenario: dict, now: datetime | None = None) 
             "verified": recovered,
         },
         "recovered": recovered,
-        "verification": {"simulated_health_check_status": final, "passed": recovered},
+        "verification": {
+            "simulated_health_check_status": final,
+            "checks": verification_details,
+            "passed": recovered,
+        },
         "timeline": timeline,
         "preventive_actions": [
             "Add verified telemetry before enabling any real recovery action.",
