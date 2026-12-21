@@ -123,5 +123,35 @@
       "simulated_restart"
     ],
     "simulated_recovery_succeeds": true
+  },
+  "dependency-unhealthy": {
+    "service": "billing-api-demo",
+    "initial_http_status": 500,
+    "evidence": [
+      {
+        "type": "health_check",
+        "detail": "Synthetic GET /health returned 500"
+      },
+      {
+        "type": "dependency",
+        "detail": "Synthetic payments-dependency check is unhealthy"
+      }
+    ],
+    "changes": [],
+    "simulated_approval": true,
+    "allowed_actions": [
+      "simulated_restart"
+    ],
+    "simulated_recovery_succeeds": true,
+    "verification_checks": [
+      {
+        "name": "payments_dependency",
+        "passed": false
+      },
+      {
+        "name": "business_transaction_smoke",
+        "passed": true
+      }
+    ]
   }
 }
