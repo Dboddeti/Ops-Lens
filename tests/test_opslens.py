@@ -101,6 +101,42 @@ class OpsLensTests(unittest.TestCase):
             self.assertEqual(len(lines), len(report["timeline"]))
             self.assertTrue(all(json.loads(line)["simulated"] for line in lines))
 
+    def test_http_200_but_dependency_unhealthy_not_recovered(self):
+        report = self.run_named("dependency-unhealthy")
+        self.assertEqual(report["final_http_status"], 200)
+        self.assertFalse(report["recovered"])
+        self.assertEqual(report["recovery"]["result"], "failed_verification")
+        self.assertFalse(report["verification"]["passed"])
+        self.assertIn("payments_dependency", [
+            check["name"] for check in report["verification"]["checks"]
+            if not check["passed"]
+        ])
+        self.assertEqual(report["timeline"][-1]["detail"], "Escalation recommended")
+
+    def test_multiple_postchecks_all_healthy(self):
+        scenario = copy.deepcopy(self.scenarios["dependency-unhealthy"])
+        scenario["verification_checks"][0]["passed"] = True
+        report = run_scenario("dependency-healthy", scenario, now=FIXED_TIME)
+        self.assertTrue(report["recovered"])
+        self.assertTrue(all(check["passed"] for check in report["verification"]["checks"]))
+
+    def test_invalid_verification_check_rejected(self):
+        scenario = copy.deepcopy(self.scenarios["dependency-unhealthy"])
+        scenario["verification_checks"][0]["passed"] = "true"
+        with self.assertRaises(ValueError):
+            validate_scenario(scenario)
+
+    def test_duplicate_verification_check_names_rejected(self):
+        scenario = copy.deepcopy(self.scenarios["dependency-unhealthy"])
+        scenario["verification_checks"][1]["name"] = "payments_dependency"
+        with self.assertRaises(ValueError):
+            validate_scenario(scenario)
+
+    def test_original_scenario_retains_http_only_verification(self):
+        report = self.run_named("http-500-after-deploy")
+        self.assertEqual(len(report["verification"]["checks"]), 1)
+        self.assertEqual(report["verification"]["checks"][0]["name"], "synthetic_http_health")
+
     def test_no_aws_calls_reported(self):
         report = self.run_named("http-500-after-deploy")
         self.assertTrue(report["simulated"])
